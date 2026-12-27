@@ -1,6 +1,6 @@
 # Lakehouse Data Pipeline (PySpark + Delta Lake)
 
-An end-to-end **medallion-architecture** data pipeline built with PySpark and Delta Lake on NYC Yellow Taxi trip data. It ingests raw files, validates and cleans them, builds analytics-ready tables, and runs automated data-quality checks. It runs locally and on Databricks.
+An end-to-end **medallion-architecture** data pipeline built with PySpark and Delta Lake on NYC Yellow Taxi trip data. It ingests raw files, validates and cleans them, builds analytics-ready tables, and runs automated data-quality checks. It runs locally and is designed to run on Databricks (not yet tested there).
 
 ## Architecture
 
@@ -61,10 +61,10 @@ python -m pytest                              # unit tests
 
 ## Running on Databricks
 
-1. Upload the raw Parquet files to a Unity Catalog volume.
-2. Set `PIPELINE_BASE_PATH` to the volume path (or edit `src/config.py`).
-3. Run `src/run_pipeline.py` from a Databricks Repo or job. Delta and the Spark session come from the runtime.
-4. In `sql/queries.sql`, replace the `delta.` path references with table names if you register the tables.
+1. In Databricks, create a Git folder from this repository.
+2. Open `notebooks/run_on_databricks.py`, attach serverless compute and run the first two cells. They create the schema and a volume called `raw`.
+3. Upload the raw Parquet files to that volume.
+4. Run the remaining cells. Each layer is saved as a Unity Catalog table.
 
 ## Project structure
 
@@ -72,19 +72,56 @@ python -m pytest                              # unit tests
 src/
   config.py          paths and validation thresholds
   spark_session.py   local / Databricks session factory
+  storage.py         Delta folders locally, Unity Catalog tables on Databricks
   bronze.py          raw ingestion
   silver.py          cleaning, validation, quarantine
   gold.py            aggregate tables
   quality_checks.py  automated checks + quality_log
   run_pipeline.py    pipeline entry point
   run_sql.py         runs sql/queries.sql
+notebooks/run_on_databricks.py  Databricks entry point
 sql/queries.sql      analytics queries on the gold layer
 tests/test_silver.py unit tests for the cleaning logic
 ```
 
 ## Results
 
-_To be added after running on real data: row counts per layer, rejection breakdown, runtime, and sample query output._
+Run on 27 December 2026 on three months of real data (January to March 2024), locally with Spark 3.5.1 and Delta Lake 3.2.0 in WSL on a 4-core Ryzen 3 3200G with 3 GB of Spark driver memory. The full pipeline took 4 min 27 s.
+
+| Stage | Rows |
+|---|---|
+| Bronze (raw trips) | 9,554,778 |
+| Silver (valid trips) | 8,447,354 (88.4%) |
+| Quarantined | 1,107,423 (11.6%) |
+| Duplicates removed | 1 |
+| Gold: hourly demand | 2,185 |
+| Gold: zone-daily metrics | 19,680 |
+
+All 15 data-quality checks passed, and trip totals and revenue match across the silver table and both gold tables.
+
+**Why rows were quarantined** (each row is counted under the first rule it fails)
+
+| Reason | Rows |
+|---|---|
+| `bad_passenger_count` | 730,018 |
+| `bad_distance` | 140,948 |
+| `bad_fare` | 120,554 |
+| `duration_too_short` | 109,524 |
+| `duration_too_long` | 6,102 |
+| `implausible_speed` | 268 |
+| `pickup_out_of_range` | 9 |
+
+**Known limitation:** 628,250 of the `bad_passenger_count` rows have no passenger count but pass every rule checked before it, so many are probably real trips. Gold trip and revenue totals are therefore likely too low.
+
+**Sample query output: busiest pickup hours**
+
+| Hour | Trips |
+|---|---|
+| 18:00 | 609,185 |
+| 17:00 | 588,127 |
+| 16:00 | 542,485 |
+| 19:00 | 535,261 |
+| 15:00 | 531,968 |
 
 ## Roadmap
 

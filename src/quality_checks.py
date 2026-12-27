@@ -10,7 +10,7 @@ from pyspark.sql import functions as F
 from pyspark.sql.types import (BooleanType, DoubleType, StringType, StructField,
                                StructType)
 
-from src import config
+from src import config, storage
 
 NOT_NULL_COLUMNS = [
     "pickup_ts", "dropoff_ts", "pickup_zone_id", "dropoff_zone_id",
@@ -27,8 +27,8 @@ LOG_SCHEMA = StructType([
 
 
 def run(spark: SparkSession, fail_on_error: bool = True) -> None:
-    silver = spark.read.format("delta").load(config.SILVER_PATH)
-    gold_hourly = spark.read.format("delta").load(config.GOLD_HOURLY_PATH)
+    silver = storage.read(spark, config.SILVER)
+    gold_hourly = storage.read(spark, config.GOLD_HOURLY)
 
     aggs = [F.count("*").alias("row_count")]
     aggs += [F.sum(F.col(c).isNull().cast("int")).alias(f"null_{c}") for c in NOT_NULL_COLUMNS]
@@ -62,7 +62,7 @@ def run(spark: SparkSession, fail_on_error: bool = True) -> None:
     rows = [(run_ts, name, bool(passed), observed, expected)
             for name, passed, observed, expected in checks]
     log_df = spark.createDataFrame(rows, schema=LOG_SCHEMA)
-    log_df.write.format("delta").mode("append").save(config.QUALITY_LOG_PATH)
+    storage.write(log_df, config.QUALITY_LOG, mode="append")
 
     failed = [name for name, passed, *_ in checks if not passed]
     print(f"[quality] {len(checks) - len(failed)}/{len(checks)} checks passed")

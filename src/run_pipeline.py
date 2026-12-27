@@ -12,17 +12,19 @@ STEPS = {
 }
 
 
+def run(spark, steps=None) -> None:
+    for name in steps or list(STEPS):
+        print(f"\n=== {name.upper()} ===")
+        STEPS[name].run(spark)
+    print("\nPipeline finished.")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Lakehouse pipeline runner")
     parser.add_argument("--steps", nargs="+", choices=STEPS.keys(), default=list(STEPS))
     args = parser.parse_args()
 
-    spark = get_spark()
-    spark.sparkContext.setLogLevel("WARN")
-    for name in args.steps:
-        print(f"\n=== {name.upper()} ===")
-        STEPS[name].run(spark)
-    print("\nPipeline finished.")
+    run(get_spark(), args.steps)
 
 
 if __name__ == "__main__":

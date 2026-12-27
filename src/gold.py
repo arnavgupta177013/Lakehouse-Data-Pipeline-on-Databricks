@@ -2,11 +2,11 @@
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 
-from src import config
+from src import config, storage
 
 
 def run(spark: SparkSession) -> None:
-    silver = spark.read.format("delta").load(config.SILVER_PATH)
+    silver = storage.read(spark, config.SILVER)
 
     hourly = silver.groupBy("pickup_date", "pickup_hour").agg(
         F.count("*").alias("trips"),
@@ -22,9 +22,6 @@ def run(spark: SparkSession) -> None:
         F.round(F.avg("fare_amount"), 2).alias("avg_fare"),
     )
 
-    for df, path, name in [
-        (hourly, config.GOLD_HOURLY_PATH, "gold_hourly_demand"),
-        (zone_daily, config.GOLD_ZONE_DAILY_PATH, "gold_zone_daily"),
-    ]:
-        df.write.format("delta").mode("overwrite").option("overwriteSchema", "true").save(path)
-        print(f"[gold] wrote {name}: {spark.read.format('delta').load(path).count():,} rows")
+    for df, name in [(hourly, config.GOLD_HOURLY), (zone_daily, config.GOLD_ZONE_DAILY)]:
+        storage.write(df, name)
+        print(f"[gold] wrote {name}: {storage.read(spark, name).count():,} rows")

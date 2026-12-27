@@ -11,7 +11,7 @@ from functools import reduce
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
-from src import config
+from src import config, storage
 
 BRONZE_COLUMNS = {
     "VendorID": "int",
@@ -46,12 +46,7 @@ def run(spark: SparkSession) -> None:
         "ingested_at", F.current_timestamp()
     )
 
-    (
-        bronze.write.format("delta")
-        .mode("overwrite")
-        .option("overwriteSchema", "true")
-        .save(config.BRONZE_PATH)
-    )
+    storage.write(bronze, config.BRONZE)
 
-    rows = spark.read.format("delta").load(config.BRONZE_PATH).count()
+    rows = storage.read(spark, config.BRONZE).count()
     print(f"[bronze] ingested {len(files)} file(s) -> {rows:,} rows")

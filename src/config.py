@@ -1,21 +1,26 @@
-"""Central configuration: paths and data-quality thresholds.
+"""Central configuration: storage locations and data-quality thresholds.
 
-Override the base location with the PIPELINE_BASE_PATH environment variable
-(e.g. a Unity Catalog volume path when running on Databricks).
+Environment variables, read when this module is imported:
+  PIPELINE_BASE_PATH  local base folder (default: data)
+  PIPELINE_RAW_PATH   folder holding the raw Parquet files (default: <base>/raw)
+  PIPELINE_SCHEMA     e.g. workspace.lakehouse. When set, layers are saved as tables in
+                      that schema (Databricks); otherwise as Delta folders under the base.
 """
 import os
 
 BASE_PATH = os.path.abspath(os.environ.get("PIPELINE_BASE_PATH", "data"))
 
-RAW_PATH = os.path.join(BASE_PATH, "raw")
+RAW_PATH = os.environ.get("PIPELINE_RAW_PATH") or os.path.join(BASE_PATH, "raw")
 LAKEHOUSE_PATH = os.path.join(BASE_PATH, "lakehouse")
 
-BRONZE_PATH = os.path.join(LAKEHOUSE_PATH, "bronze_trips")
-SILVER_PATH = os.path.join(LAKEHOUSE_PATH, "silver_trips")
-QUARANTINE_PATH = os.path.join(LAKEHOUSE_PATH, "silver_rejected_trips")
-GOLD_HOURLY_PATH = os.path.join(LAKEHOUSE_PATH, "gold_hourly_demand")
-GOLD_ZONE_DAILY_PATH = os.path.join(LAKEHOUSE_PATH, "gold_zone_daily")
-QUALITY_LOG_PATH = os.path.join(LAKEHOUSE_PATH, "quality_log")
+SCHEMA = os.environ.get("PIPELINE_SCHEMA", "")
+
+BRONZE = "bronze_trips"
+SILVER = "silver_trips"
+QUARANTINE = "silver_rejected_trips"
+GOLD_HOURLY = "gold_hourly_demand"
+GOLD_ZONE_DAILY = "gold_zone_daily"
+QUALITY_LOG = "quality_log"
 
 # --- Silver-layer validation rules ---
 MIN_PICKUP_DATE = "2015-01-01"   # stray timestamps (e.g. 2002, 2098) exist in raw data

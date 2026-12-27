@@ -8,7 +8,7 @@ from typing import Tuple
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
-from src import config
+from src import config, storage
 
 
 def clean(bronze: DataFrame) -> Tuple[DataFrame, DataFrame]:
@@ -23,10 +23,9 @@ def clean(bronze: DataFrame) -> Tuple[DataFrame, DataFrame]:
 
     duration_min = (F.unix_timestamp("dropoff_ts") - F.unix_timestamp("pickup_ts")) / 60.0
     df = df.withColumn("trip_duration_min", F.round(duration_min, 2))
-    df = df.withColumn(
-        "avg_speed_mph",
-        F.round(F.col("trip_distance") / (F.col("trip_duration_min") / 60.0), 2),
-    )
+    # Zero-length trips get a null speed: dividing by zero is an error on Databricks.
+    hours = F.when(F.col("trip_duration_min") != 0, F.col("trip_duration_min") / 60.0)
+    df = df.withColumn("avg_speed_mph", F.round(F.col("trip_distance") / hours, 2))
 
     lo, hi = config.PASSENGER_RANGE
     reason = (
@@ -76,26 +75,15 @@ def clean(bronze: DataFrame) -> Tuple[DataFrame, DataFrame]:
 
 
 def run(spark: SparkSession) -> None:
-    bronze = spark.read.format("delta").load(config.BRONZE_PATH)
+    bronze = storage.read(spark, config.BRONZE)
     valid, rejected = clean(bronze)
 
-    (
-        valid.write.format("delta")
-        .mode("overwrite")
-        .option("overwriteSchema", "true")
-        .partitionBy("pickup_month")
-        .save(config.SILVER_PATH)
-    )
-    (
-        rejected.write.format("delta")
-        .mode("overwrite")
-        .option("overwriteSchema", "true")
-        .save(config.QUARANTINE_PATH)
-    )
+    storage.write(valid, config.SILVER, partition_by="pickup_month")
+    storage.write(rejected, config.QUARANTINE)
 
     bronze_rows = bronze.count()
-    silver_rows = spark.read.format("delta").load(config.SILVER_PATH).count()
-    rejected_df = spark.read.format("delta").load(config.QUARANTINE_PATH)
+    silver_rows = storage.read(spark, config.SILVER).count()
+    rejected_df = storage.read(spark, config.QUARANTINE)
     rejected_rows = rejected_df.count()
     duplicates = bronze_rows - silver_rows - rejected_rows
 

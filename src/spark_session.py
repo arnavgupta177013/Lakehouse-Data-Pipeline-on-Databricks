@@ -23,4 +23,7 @@ def get_spark(app_name: str = "lakehouse-pipeline") -> SparkSession:
         .config("spark.sql.shuffle.partitions", "8")
         .config("spark.driver.memory", os.environ.get("SPARK_DRIVER_MEMORY", "4g"))
     )
-    return configure_spark_with_delta_pip(builder).getOrCreate()
+    spark = configure_spark_with_delta_pip(builder).getOrCreate()
+    # sparkContext does not exist on Databricks serverless, so only touch it locally.
+    spark.sparkContext.setLogLevel("WARN")
+    return spark

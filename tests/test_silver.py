@@ -56,6 +56,18 @@ def test_bad_rows_are_quarantined_with_reason(spark):
     }
 
 
+def test_zero_minute_trip_is_quarantined_in_ansi_mode(spark):
+    """Databricks serverless turns ANSI mode on, where dividing by zero raises an error."""
+    spark.conf.set("spark.sql.ansi.enabled", "true")
+    try:
+        row = make_row(tpep_dropoff_datetime=datetime(2024, 1, 1, 8, 0))
+        valid, rejected = silver.clean(spark.createDataFrame([row]))
+        assert valid.count() == 0
+        assert [r["reject_reason"] for r in rejected.collect()] == ["duration_too_short"]
+    finally:
+        spark.conf.set("spark.sql.ansi.enabled", "false")
+
+
 def test_exact_duplicates_are_removed(spark):
     valid, _ = silver.clean(spark.createDataFrame([make_row(), make_row()]))
     assert valid.count() == 1
