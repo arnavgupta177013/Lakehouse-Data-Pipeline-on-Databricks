@@ -1,6 +1,6 @@
 # Lakehouse Data Pipeline (PySpark + Delta Lake)
 
-An end-to-end **medallion-architecture** data pipeline built with PySpark and Delta Lake on NYC Yellow Taxi trip data. It ingests raw files, validates and cleans them, builds analytics-ready tables, and runs automated data-quality checks. It runs locally and is designed to run on Databricks (not yet tested there).
+An end-to-end **medallion-architecture** data pipeline built with PySpark and Delta Lake on NYC Yellow Taxi trip data. It ingests raw files, validates and cleans them, builds analytics-ready tables, and runs automated data-quality checks. It runs locally and on Databricks serverless compute.
 
 ## Architecture
 
@@ -88,6 +88,10 @@ tests/test_silver.py unit tests for the cleaning logic
 
 Run on 27 December 2026 on three months of real data (January to March 2024), locally with Spark 3.5.1 and Delta Lake 3.2.0 in WSL on a 4-core Ryzen 3 3200G with 3 GB of Spark driver memory. The full pipeline took 4 min 27 s.
 
+The same three months were also run on Databricks serverless compute through `notebooks/run_on_databricks.py`. That run took 42 seconds and passed all 15 quality checks. Its rejection counts and gold row counts matched the local run, as did the hourly table's 8,447,354 trips and total revenue.
+
+![Databricks run: 15 of 15 checks passed in 42 seconds](docs/databricks-run.png)
+
 | Stage | Rows |
 |---|---|
 | Bronze (raw trips) | 9,554,778 |
@@ -112,6 +116,16 @@ All 15 data-quality checks passed, and trip totals and revenue match across the 
 | `pickup_out_of_range` | 9 |
 
 **Known limitation:** 628,250 of the `bad_passenger_count` rows have no passenger count but pass every rule checked before it, so many are probably real trips. Gold trip and revenue totals are therefore likely too low.
+
+**Sample of the gold table `gold_hourly_demand`** (18 January 2024, evening peak, from the Databricks run)
+
+| Date | Hour | Trips | Avg distance (mi) | Avg duration (min) | Revenue ($) | Avg tip (%) |
+|---|---|---|---|---|---|---|
+| 2024-01-18 | 16:00 | 6,156 | 3.32 | 17.93 | 188,491.13 | 22.85 |
+| 2024-01-18 | 17:00 | 7,036 | 2.76 | 15.94 | 197,263.63 | 24.1 |
+| 2024-01-18 | 18:00 | 8,133 | 2.61 | 14.7 | 219,263.77 | 24.53 |
+| 2024-01-18 | 19:00 | 6,784 | 2.93 | 13.84 | 188,009.83 | 24.54 |
+| 2024-01-18 | 20:00 | 6,126 | 3.26 | 13.7 | 166,444.95 | 23.15 |
 
 **Sample query output: busiest pickup hours**
 
